@@ -182,5 +182,69 @@ del proveedor. Tampoco acredita una integración ejecutada con Gemini.
   el tratamiento de remanentes y las restricciones de identidad.
 - DS: consumir la entrega, preservar la selección de contenido y acordar
   sentimientos, rutas, errores y persistencia con el resto del equipo.
-- DA/DS: prueba conjunta con los 23 casos, crítica breve, spam y entradas inválidas.
+- ~~DA/DS: prueba conjunta con los 23 casos, crítica breve, spam y entradas
+  inválidas.~~ **Hecha, ver "Validación conjunta — Semana 1" abajo.**
 - Sub-equipos: auditoría de la rama antes de su integración en develop.
+
+## Validación conjunta — Semana 1 (27 sep 2026)
+
+Data Science pidió confirmar que el proyecto corre con sus cambios recientes
+(`feature/arnold-langgraph-semana0`, aún sin PR a `develop`) más los de Data
+Analyst. Se armó una rama de integración local, exclusivamente de prueba y no
+pusheada (`local/integracion-ds-semana1`), mezclando ambas ramas, y se corrió
+todo de verdad — nada de lo siguiente es una cifra estimada.
+
+**Conflictos al mezclar `develop` + `feature/arnold-langgraph-semana0`:** solo
+dos, ambos triviales y aditivos (verificado con `git merge-tree`, sin tocar el
+working tree, antes de mezclar nada):
+
+- `.gitignore`: cada rama agrega un bloque distinto al final del archivo.
+  Resolución: conservar ambos bloques completos, ninguno se descarta.
+- `requirements.txt`: Data Analyst solo tenía `oci`; Data Science agrega
+  `langchain`, `langchain-core`, `langchain-google-genai`, `langgraph`,
+  `pydantic`, `python-dotenv` y `pytest`. Resolución: conservar `oci` junto con
+  el bloque completo de Data Science, sin quitar nada de ninguno de los dos.
+
+Ningún archivo de código (`ingest.py`, `entrega_ia.py`) generó conflicto:
+`feature/arnold-langgraph-semana0` ya había incorporado esa parte de Data
+Analyst tal cual (commit `31437c3`, "feat(data): integra puente de ingesta con
+AgentState"), confirmado con `git diff` sin diferencias entre ambas ramas.
+
+**Pruebas corridas sobre la rama de integración:**
+
+```sh
+python -m unittest discover -s tests -p "test_*.py" -v   # 65 tests, OK
+python -m pytest -v                                        # 67 passed, 106 subtests passed
+```
+
+**Corrida real del CLI** (dataset MVP, referencia `2026-09-17T12:00:00Z`):
+
+```sh
+python -m src.data.ingest --config config/relevancia.json \
+  --fecha-referencia 2026-09-17T12:00:00Z \
+  --entrega-ia output/datos/ia --tamano-ciclo 20
+```
+
+```json
+{"total": 23, "seleccionadas": 14, "descartadas": 9}
+{"sentimiento": {"total": 23, "incluidas": 23, "excluidas_calidad": 0},
+ "ciclos_procesamiento": [12, 11], "pendientes": 0}
+```
+
+**Grafo completo con Gemini real** (`GEMINI_API_KEY` de prueba, compartida por
+Data Science), corriendo `scripts/probar_grafo_2_mensajes_reales` y
+`scripts/probar_grafo_sentimiento_sin_contenido` — los tres casos de
+`docs/guia_pruebas_datascience.md` dieron exactamente lo esperado, `Errores: []`
+en los tres:
+
+| Caso | Tipo original | Score | Sentimiento | Rutas |
+| --- | --- | --- | --- | --- |
+| `int-022` (Mariana Souza) | testimonio | 95 | muy_positivo | `caso_exito`, `linkedin` |
+| `int-002` (Diego Fernández) | pregunta_tecnica | 80 | neutral | `faq` |
+| `int-008` (Daniela Uriarte) | comentario | 39 | positivo | ninguna (elegible contenido: `False`, `VALIDACIÓN: OK`) |
+
+**Conclusión:** el contrato Data → Data Science (`AgentState`, separación
+sentimiento/contenido, ciclos por `id`) funciona de punta a punta con datos y
+credenciales reales, no solo en teoría. Queda pendiente únicamente que Data
+Science abra su propio PR de `feature/arnold-langgraph-semana0` hacia
+`develop` — con la resolución de conflictos de arriba ya verificada.
